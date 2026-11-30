@@ -214,3 +214,50 @@ def laad_master_dataset(
 
     master_df = pd.concat(alle_etappes, ignore_index=True)
     return master_df.sort_values(["etappe_nr", "tijd"]).reset_index(drop=True)
+
+def lees_zwem_banen(pad: str | Path, standaard_baanlengte_m: float = 25.0) -> pd.DataFrame:
+    """Leest actieve zwembanen ('length'-berichten) uit een Garmin .fit-bestand.
+    Filtert rustbanen ('idle') en oefeningen zonder geregistreerde slagen (bijv. plankje) eruit.
+    """
+    import fitparse
+
+    fitbestand = fitparse.FitFile(str(pad))
+
+    # Haal baanlengte op uit sessiegegevens (standaard 25m)
+    baanlengte_m = standaard_baanlengte_m
+    for bericht in fitbestand.get_messages("session"):
+        waarden = {veld.name: veld.value for veld in bericht}
+        if waarden.get("pool_length"):
+            baanlengte_m = float(waarden["pool_length"])
+            break
+
+    banen = []
+    for bericht in fitbestand.get_messages("length"):
+        v = {veld.name: veld.value for veld in bericht}
+
+        # Alleen actieve zwembanen meenemen (geen wandrust)
+        if str(v.get("length_type", "")).lower() != "active":
+            continue
+
+        tijd_s = v.get("total_timer_time") or v.get("total_elapsed_time")
+        slagen = v.get("total_strokes")
+
+        # Sla foutmetingen of pure beenslagen (0 slagen) over voor zuivere SWOLF-analyse
+        if not tijd_s or tijd_s <= 0 or not slagen or slagen <= 0:
+            continue
+
+        banen.append({
+            "tijd": pd.to_datetime(v.get("start_time") or v.get("timestamp")),
+            "tijd_s": float(tijd_s),
+            "slagen": int(slagen),
+            "zwemstijl": str(v.get("swim_stroke", "onbekend")),
+            "baanlengte_m": baanlengte_m,
+        })
+
+    if not banen:
+        raise ValueError(f"Geen actieve zwembanen met slagdata gevonden in {pad}.")
+
+    df = pd.DataFrame(banen).sort_values("tijd").reset_index(drop=True)
+    df["baan_nr"] = np.arange(1, len(df) + 1)
+    df["afstand_m"] = df["baan_nr"] * df["baanlengte_m"]
+    return df

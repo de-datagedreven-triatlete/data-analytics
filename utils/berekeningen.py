@@ -272,10 +272,6 @@ def bereken_cardiac_drift(
            gecorrigeerde snelheid.
         5. Drift (%) = (EF helft 2 - EF helft 1) / EF helft 1 x 100.
 
-    Let op: de hoogtecorrectie is een aanname (1 m stijging weegt als `hoogtecorrectie_factor` m
-    horizontaal) en niet wetenschappelijk gevalideerd. De uitkomst is bedoeld voor vergelijking
-    tussen etappes van dezelfde atleet, niet als absolute maat.
-
     Returns:
         De actieve data met extra kolommen `actieve_minuten`, `snelheid_glad_kmh`, `hartslag_glad`,
         `hoogte_glad` en `gecorrigeerde_snelheid_kmh`, en een dictionary met
@@ -966,3 +962,59 @@ def bereken_hartslagzones_verdeling(
         })
 
     return pd.DataFrame(zone_data)
+
+def bereken_zwem_techniekverval(
+    df_banen: pd.DataFrame,
+    venster_banen: int = 4,
+    zwemstijl: str | None = "freestyle",
+    min_swolf: float = 30.0,
+    max_swolf: float = 65.0,
+) -> tuple[pd.DataFrame, dict]:
+    """Berekent SWOLF, tempo (/100m), slaglengte en techniekverval (Helft 1 vs. Helft 2).
+    Filtert optioneel op één zwemstijl (standaard 'freestyle') en verwijdert extreme meetruis/drills.
+    """
+    df = df_banen.copy()
+
+    # 1. Optioneel filteren op specifieke zwemslag (bijv. borstcrawl)
+    if zwemstijl is not None:
+        df = df[df["zwemstijl"].str.lower() == zwemstijl.lower()].copy()
+
+    df["swolf"] = df["tijd_s"] + df["slagen"]
+    df["tempo_sec_100m"] = (df["tijd_s"] / df["baanlengte_m"]) * 100.0
+    df["slaglengte_m"] = df["baanlengte_m"] / df["slagen"]
+
+    # 2. Meetruis en extreme uitschieters (halve/dubbele banen, drills) verwijderen
+    df = df[df["swolf"].between(min_swolf, max_swolf)].reset_index(drop=True)
+
+    if len(df) < 4:
+        raise ValueError(f"Te weinig geldige banen over na filteren op zwemstijl='{zwemstijl}'.")
+
+    # Herbereken afstand o.b.v. de zuivere banen zodat de x-as netjes aansluit
+    df["baan_nr"] = np.arange(1, len(df) + 1)
+    df["afstand_m"] = df["baan_nr"] * df["baanlengte_m"]
+
+    df["swolf_glad"] = df["swolf"].rolling(window=venster_banen, min_periods=1).mean()
+    df["slagen_glad"] = df["slagen"].rolling(window=venster_banen, min_periods=1).mean()
+
+    midden = len(df) // 2
+    helft1 = df.iloc[:midden]
+    helft2 = df.iloc[midden:]
+
+    swolf_h1 = float(helft1["swolf"].mean())
+    swolf_h2 = float(helft2["swolf"].mean())
+    drift_pct = ((swolf_h2 - swolf_h1) / swolf_h1) * 100.0 if swolf_h1 > 0 else 0.0
+
+    statistieken = {
+        "aantal_banen": len(df),
+        "afstand_m": float(df["afstand_m"].iloc[-1]),
+        "gem_tempo_sec_100m": float(df["tempo_sec_100m"].mean()),
+        "gem_slagen": float(df["slagen"].mean()),
+        "gem_slaglengte_m": float(df["slaglengte_m"].mean()),
+        "gem_swolf": float(df["swolf"].mean()),
+        "swolf_helft1": swolf_h1,
+        "swolf_helft2": swolf_h2,
+        "slagen_helft1": float(helft1["slagen"].mean()),
+        "slagen_helft2": float(helft2["slagen"].mean()),
+        "swolf_drift_pct": drift_pct,
+    }
+    return df, statistieken

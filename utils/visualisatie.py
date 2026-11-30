@@ -29,8 +29,8 @@ def pas_stijl_toe() -> None:
             "grid.alpha": 0.6,
             "xtick.labelsize": 9,
             "ytick.labelsize": 9,
-            "xtick.color": KLEUREN["gedempt"],
-            "ytick.color": KLEUREN["gedempt"],
+            "xtick.color": KLEUREN["tekst"],
+            "ytick.color": KLEUREN["tekst"],
         }
     )
 
@@ -59,7 +59,7 @@ def formatteer_duur(seconden: float, stijl: str = "klok") -> str:
 
 def formatteer_tijdas(ax, label: str = "Tijd (minuten)") -> None:
     """Geeft de x-as een uniform label en hele getallen als waarden."""
-    ax.set_xlabel(label, fontweight="bold", fontsize=10, color=KLEUREN["gedempt"], labelpad=8)
+    ax.set_xlabel(label, fontweight="bold", fontsize=10, color=KLEUREN["tekst"], labelpad=8)
     ax.xaxis.set_major_formatter(ticker.FuncFormatter(lambda waarde, _: f"{int(waarde)}"))
 
 
@@ -107,8 +107,8 @@ def teken_hoogteprofiel(ax, x, hoogte, toon_as: bool = False, ruimte_boven: floa
     as_hoogte.grid(False)
 
     if toon_as:
-        as_hoogte.set_ylabel("Hoogte (m)", color=KLEUREN["gedempt"], fontsize=9)
-        as_hoogte.tick_params(colors=KLEUREN["gedempt"], labelsize=8)
+        as_hoogte.set_ylabel("Hoogte (m)", color=KLEUREN["tekst"], fontsize=9)
+        as_hoogte.tick_params(colors=KLEUREN["tekst"], labelsize=8)
     else:
         as_hoogte.set_yticks([])
 

@@ -13,10 +13,9 @@ class AtleetConfig:
     gewicht_kg: float = 53.0       
     leeftijd: int = 31             
     ftp: int = 178
-    drempeltempo: str = "5:46"                 
+    drempeltempo_ms: float = 2.89                 
     max_hartslag: int = 189     
-    LTHR_HARDLOPEN = 165           
-    LTHR_FIETSEN = 165            
+    LTHR = 165                     
     CSS_ZWEMMEN = 0.77             
 
     @property
@@ -113,14 +112,15 @@ KLEUREN = {
     "tekst": "#FFE5EE",         # Zeer licht pastelroze
     "cadans": "#FFB2CB",        # Zacht suikerspinroze
     "zwemmen": "#FF80A8",       # Licht koraalroze
-    "snelheid": "#FF4D85",      # Helder roze
+    "leeg": "#FF4D85",          # Helder roze
     "hardlopen": "#FF2A6D",     # Roze
     "hartslag": "#F5004E",      # Diep frambozenrood
     "fietsen": "#C2003D",       # Donker karmozijnrood
     "hoogte": "#8F002D",        # Bordeaurood
     "blokrand": "#5C001D",      # Zeer donker wijnrood
     "blok": "#330010",          # Bijna zwart met een rode ondertoon
-    "achtergrond": "#000000",   # Zwart  
+    "achtergrond": "#000000",   # Zwart
+    "snelheid": "#00F5FF",      # Ijscyaan  
 }
 
 # Afmetingen per exportformaat

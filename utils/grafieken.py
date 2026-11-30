@@ -43,7 +43,7 @@ def teken_race_opbouw(
         ax_hartslag.axvline(fase["start"], color="#333745", linestyle=":", linewidth=1.0)
         midden = (fase["start"] + fase["eind"]) / 2
         ax_hartslag.text(midden, max_hr + 5, fase["naam"], ha="center", va="bottom",
-                         fontweight="bold", color=KLEUREN["gedempt"], fontsize=9)
+                         fontweight="bold", color=KLEUREN["tekst"], fontsize=9)
     if fases:
         ax_hartslag.axvline(fases[-1]["eind"], color="#333745", linestyle=":", linewidth=1.0)
         
@@ -88,8 +88,8 @@ def teken_run_vergelijking(
             x = np.linspace(run["snelheid_glad_kmh"].min(), run["snelheid_glad_kmh"].max(), 100)
             ax.plot(x, np.poly1d(coefficienten)(x), color=kleur, linewidth=3.5, label=label)
             
-    ax.set_xlabel("Snelheid (km/u)", fontsize=12, fontweight="bold", labelpad=10, color=KLEUREN["gedempt"])
-    ax.set_ylabel("Hartslag (bpm)", fontsize=12, fontweight="bold", labelpad=10, color=KLEUREN["gedempt"])
+    ax.set_xlabel("Snelheid (km/u)", fontsize=12, fontweight="bold", labelpad=10, color=KLEUREN["tekst"])
+    ax.set_ylabel("Hartslag (bpm)", fontsize=12, fontweight="bold", labelpad=10, color=KLEUREN["tekst"])
     ax.set_title(titel, fontsize=15, fontweight="bold", pad=20, color=KLEUREN["tekst"])
     ax.legend(frameon=True, facecolor=KLEUREN["blok"], edgecolor="none", fontsize=10, loc="upper left")
     fig.tight_layout()
@@ -145,7 +145,7 @@ def teken_vam_dashboard(
     return fig
 
 
-def teken_cardiac_drift(actief: pd.DataFrame, resultaat: dict, etappe_nr: int | None = None) -> plt.Figure:
+def teken_cardiac_drift(actief: pd.DataFrame, resultaat: dict, etappe_nr: int | None = None, titel: str | None = None) -> plt.Figure:
     """Tekent snelheid en hartslag over de actieve tijd, met de efficiëntiefactor van beide helften."""
     pas_stijl_toe()
     fig = plt.figure(figsize=(14, 7))
@@ -153,33 +153,45 @@ def teken_cardiac_drift(actief: pd.DataFrame, resultaat: dict, etappe_nr: int | 
     ax_snelheid = fig.add_subplot(kolommen[0])
     ax_hartslag = ax_snelheid.twinx()
     ax_ef = fig.add_subplot(kolommen[1])
-    
+   
     x = actief["actieve_minuten"]
     teken_hoogteprofiel(ax_snelheid, x, actief["hoogte_glad"], ruimte_boven=0.15)
-    
+   
     ax_snelheid.plot(x, actief["snelheid_glad_kmh"], color=KLEUREN["snelheid"], linewidth=1.8)
     ax_snelheid.set_xlabel("Actieve tijd (minuten)", color="white", fontsize=11, fontweight="bold", labelpad=8)
     ax_snelheid.set_ylabel("Snelheid (km/u)", color=KLEUREN["snelheid"], fontsize=11, fontweight="bold", labelpad=8)
     ax_snelheid.tick_params(axis="y", colors=KLEUREN["snelheid"])
     ax_snelheid.set_ylim(0, max(actief["snelheid_glad_kmh"].max() * 1.15, 5))
     ax_snelheid.grid(False)
-    
+   
     ax_hartslag.plot(x, actief["hartslag_glad"], color=KLEUREN["hardlopen"], linewidth=1.8)
     ax_hartslag.set_ylabel("Hartslag (bpm)", color=KLEUREN["hardlopen"], fontsize=11, fontweight="bold", labelpad=8)
     ax_hartslag.tick_params(axis="y", colors=KLEUREN["hardlopen"])
     ax_hartslag.set_ylim(actief["hartslag_glad"].min() * 0.85, actief["hartslag_glad"].max() * 1.10)
     ax_hartslag.grid(False)
+   
+    # Gebruik meegegeven titel of val terug op standaard
+    grafiek_titel = titel if titel is not None else maak_titel("Cardiac drift en hoogte-impact", etappe_nr)
+    ax_snelheid.set_title(grafiek_titel, color="white", fontsize=13, fontweight="bold", pad=15)
     
-    ax_snelheid.set_title(maak_titel("Cardiac drift en hoogte-impact", etappe_nr), color="white", fontsize=13, fontweight="bold", pad=15)
     drift = resultaat["drift_pct"]
-    
-    voeg_statistiekenblok_toe(ax_snelheid, [
-        f"Gem. hartslag (helft 1): {resultaat['gem_hartslag_helft1']:.0f} bpm",
-        f"Gem. hartslag (helft 2): {resultaat['gem_hartslag_helft2']:.0f} bpm",
-        f"Gecorrigeerde drift:    {drift:+.1f}%",
-    ], y=0.95, vaste_breedte=True, fontsize=9.5)
-    
-    drift_kleur = KLEUREN["hardlopen"] if drift > 5.0 else KLEUREN["cadans"] if drift > 0 else KLEUREN["snelheid"]
+   
+    # AANGEPAST: Statistiekenblok strak rechtsonder
+    stats_tekst = (
+        f"Gem. hartslag (helft 1): {resultaat['gem_hartslag_helft1']:.0f} bpm\n"
+        f"Gem. hartslag (helft 2): {resultaat['gem_hartslag_helft2']:.0f} bpm\n"
+        f"Gecorrigeerde drift:    {drift:+.1f}%"
+    )
+    ax_snelheid.text(
+        0.98, 0.04, stats_tekst,
+        transform=ax_snelheid.transAxes,
+        ha="right", va="bottom",
+        fontsize=9.5, color=KLEUREN["tekst"], family="monospace",
+        bbox=dict(boxstyle="round,pad=0.5", facecolor=KLEUREN["blok"], edgecolor=KLEUREN["blokrand"], alpha=0.9),
+        zorder=10
+    )
+   
+    drift_kleur = KLEUREN["hardlopen"] if drift > 5.0 else KLEUREN["hardlopen"] if drift > 0 else KLEUREN["snelheid"]
     ef = [resultaat["ef_helft1"], resultaat["ef_helft2"]]
     staven = ax_ef.bar(["Helft 1", "Helft 2"], ef, color=[KLEUREN["snelheid"], drift_kleur], width=0.55)
     for staaf, waarde in zip(staven, ef):
@@ -398,7 +410,7 @@ def teken_master_slide2_vermoeidheid_pacing(
     ax1.tick_params(axis="y", labelcolor=KLEUREN["cadans"])
     
     ax2 = ax1.twinx()
-    ax2.axhline(0, color=KLEUREN["gedempt"], linestyle="--", linewidth=1.0, alpha=0.5)
+    ax2.axhline(0, color=KLEUREN["tekst"], linestyle="--", linewidth=1.0, alpha=0.5)
     
     if "cardiac_drift_pct" in df_master.columns and df_master["cardiac_drift_pct"].notna().any():
         ax2.plot(
@@ -596,7 +608,7 @@ def teken_yoy_hartslag(
                           ha="center", va="bottom", color=KLEUREN["tekst"], fontsize=8, fontweight="bold")
     
     ax_zones.set_title("TIJD IN HARTSLAGZONES", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
-    ax_zones.set_ylabel("Tijd (minuten)", color=KLEUREN["gedempt"], fontweight="bold", fontsize=10)
+    ax_zones.set_ylabel("Tijd (minuten)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
     ax_zones.set_xticks(x_indices)
     ax_zones.set_xticklabels(zones, rotation=20, ha="right", fontsize=9, color=KLEUREN["tekst"])
     ax_zones.set_ylim(0, max(max(z_2025), max(z_2026)) * 1.15)
@@ -619,8 +631,8 @@ def teken_yoy_hartslag(
         )
         
     ax_verval.set_title("HARTSLAGVERVAL PER 25 KM", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
-    ax_verval.set_ylabel("Gem. Hartslag (bpm)", color=KLEUREN["gedempt"], fontweight="bold", fontsize=10)
-    ax_verval.set_xlabel("Afstand", color=KLEUREN["gedempt"], fontweight="bold", fontsize=10)
+    ax_verval.set_ylabel("Gem. Hartslag (bpm)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
+    ax_verval.set_xlabel("Afstand", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
     ax_verval.grid(True, linestyle=":", alpha=0.15)
     
     # --- Eén Centrale Legenda Bovenin ---
@@ -673,8 +685,8 @@ def teken_yoy_snelheid_en_tijd(
         )
         
     ax_snelheid.set_title("SNELHEIDSVERVAL PER 25 KM", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
-    ax_snelheid.set_ylabel("Snelheid (km/u)", color=KLEUREN["gedempt"], fontweight="bold", fontsize=10)
-    ax_snelheid.set_xlabel("Afstand", color=KLEUREN["gedempt"], fontweight="bold", fontsize=10)
+    ax_snelheid.set_ylabel("Snelheid (km/u)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
+    ax_snelheid.set_xlabel("Afstand", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
     ax_snelheid.grid(True, linestyle=":", alpha=0.15)
     
     # --- 2. Beweegtijd vs. Pauzetijd ---
@@ -705,7 +717,7 @@ def teken_yoy_snelheid_en_tijd(
             ax_tijd.text(x_indices[i], b + (p / 2), f"Pauze: {pct_pauze:.0f}%", ha="center", va="center", color="white", fontweight="bold", fontsize=8.5)
         
     ax_tijd.set_title("TOTALE TIJD: BEWEGEN VS. PAUZES", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
-    ax_tijd.set_ylabel("Tijd (minuten)", color=KLEUREN["gedempt"], fontweight="bold", fontsize=10)
+    ax_tijd.set_ylabel("Tijd (minuten)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
     korte_jaren = [j[:4] for j in jaren]
     ax_tijd.set_xticks(x_indices)
     ax_tijd.set_xticklabels(korte_jaren, fontsize=9.5, color=KLEUREN["tekst"])
@@ -718,4 +730,219 @@ def teken_yoy_snelheid_en_tijd(
     
     fig.suptitle(titel, fontsize=13, fontweight="bold", y=0.99, color=KLEUREN["tekst"])
     fig.tight_layout(rect=[0, 0.03, 1, 0.91])
+    return fig
+
+def teken_zwem_vergelijking(
+    df_s1: pd.DataFrame,
+    stats_s1: dict,
+    label_s1: str,
+    df_s2: pd.DataFrame,
+    stats_s2: dict,
+    label_s2: str,
+    titel: str = "ZWEMANALYSE: TECHNIEKVERVAL & SESSIE 1 VS. SESSIE 2",
+) -> plt.Figure:
+    """Vergelijkt twee zwemsessies op SWOLF-verloop over afstand (links) en Helft 1 vs. Helft 2 (rechts)."""
+    pas_stijl_toe()
+    fig = plt.figure(figsize=(14, 6.8), dpi=300)
+    kolommen = fig.add_gridspec(1, 2, width_ratios=[2.2, 1.2], wspace=0.25)
+    ax_trend = fig.add_subplot(kolommen[0])
+    ax_helft = fig.add_subplot(kolommen[1])
+
+    kleur_s1 = KLEUREN["snelheid"]    # Ijscyaan
+    kleur_s2 = KLEUREN["hardlopen"]   # Roze
+
+    # --- 1. LINKS: SWOLF-verloop over de afstand (Inzicht 1 + 2) ---
+    ax_trend.scatter(df_s1["afstand_m"], df_s1["swolf"], color=kleur_s1, alpha=0.22, s=18)
+    ax_trend.plot(df_s1["afstand_m"], df_s1["swolf_glad"], color=kleur_s1, linewidth=2.4, label=label_s1, zorder=3)
+
+    ax_trend.scatter(df_s2["afstand_m"], df_s2["swolf"], color=kleur_s2, alpha=0.22, s=18)
+    ax_trend.plot(df_s2["afstand_m"], df_s2["swolf_glad"], color=kleur_s2, linewidth=2.4, label=label_s2, zorder=4)
+
+    ax_trend.set_title("SWOLF-VERLOOP PER 100M (LAGER = EFFICIËNTER)", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
+    ax_trend.set_xlabel("Gezwommen afstand (m)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10, labelpad=8)
+    ax_trend.set_ylabel("SWOLF (sec + slagen per baan)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10, labelpad=8)
+    ax_trend.grid(True, linestyle=":", alpha=0.15)
+
+    # --- 2. RECHTS: Helft 1 vs. Helft 2 per sessie ---
+    x_indices = np.arange(2)
+    breedte = 0.34
+
+    vals_s1 = [stats_s1["swolf_helft1"], stats_s1["swolf_helft2"]]
+    vals_s2 = [stats_s2["swolf_helft1"], stats_s2["swolf_helft2"]]
+
+    staven_1 = ax_helft.bar(x_indices - breedte / 2, vals_s1, width=breedte, color=kleur_s1, alpha=0.92)
+    staven_2 = ax_helft.bar(x_indices + breedte / 2, vals_s2, width=breedte, color=kleur_s2, alpha=0.92)
+
+    for staaf, waarde in zip(list(staven_1) + list(staven_2), vals_s1 + vals_s2):
+        ax_helft.text(
+            staaf.get_x() + staaf.get_width() / 2,
+            waarde + 0.5,
+            f"{waarde:.1f}",
+            ha="center", va="bottom",
+            color="white", fontsize=9.5, fontweight="bold",
+        )
+
+    ax_helft.set_title("TECHNIEKVERVAL: HELFT 1 VS. HELFT 2", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
+    ax_helft.set_xticks(x_indices)
+    ax_helft.set_xticklabels(["Helft 1", "Helft 2"], fontsize=10, color=KLEUREN["tekst"], fontweight="bold")
+    ax_helft.set_ylabel("Gem. SWOLF", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
+    max_swolf = max(vals_s1 + vals_s2)
+    ax_helft.set_ylim(0, max_swolf * 1.25)
+    ax_helft.grid(True, axis="y", linestyle=":", alpha=0.15)
+
+    # Statistiekenblok onderin de trendgrafiek (rechtsonder, buiten de lijnen)
+    stats_tekst = (
+        f"{label_s1}: gem. {stats_s1['gem_swolf']:.1f} SWOLF | drift {stats_s1['swolf_drift_pct']:+.1f}%\n"
+        f"{label_s2}: gem. {stats_s2['gem_swolf']:.1f} SWOLF | drift {stats_s2['swolf_drift_pct']:+.1f}%"
+    )
+    ax_trend.text(
+        0.98, 0.04, stats_tekst,
+        transform=ax_trend.transAxes,
+        ha="right", va="bottom",
+        fontsize=9, color=KLEUREN["tekst"], family="monospace",
+        bbox=dict(boxstyle="round,pad=0.5", facecolor=KLEUREN["blok"], edgecolor=KLEUREN["blokrand"], alpha=0.92),
+        zorder=10,
+    )
+
+    # Centrale legenda bovenin
+    handles, labels = ax_trend.get_legend_handles_labels()
+    fig.legend(
+        handles, labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.92),
+        ncol=2, frameon=False, fontsize=10, labelcolor="white",
+    )
+
+    fig.suptitle(titel, fontsize=13, fontweight="bold", y=0.97, color=KLEUREN["tekst"])
+    fig.subplots_adjust(left=0.07, right=0.97, bottom=0.10, top=0.82, wspace=0.25)
+    return fig
+
+def teken_zwem_tempo_vs_slagen(
+    df_s1: pd.DataFrame,
+    stats_s1: dict,
+    label_s1: str,
+    df_s2: pd.DataFrame,
+    stats_s2: dict,
+    label_s2: str,
+    titel: str = "GLIJDEN VS. TEMPO: WAAR KOMT DE SWOLF-WINST VANDAAN?",
+) -> plt.Figure:
+    """Visualiseert de uitsplitsing van SWOLF in tijd/baan vs. slagen/baan (links) en slaglengte (rechts)."""
+    pas_stijl_toe()
+    fig = plt.figure(figsize=(14, 6.8), dpi=300)
+    kolommen = fig.add_gridspec(1, 2, width_ratios=[2.2, 1.2], wspace=0.25)
+    ax_scatter = fig.add_subplot(kolommen[0])
+    ax_lengte = fig.add_subplot(kolommen[1])
+
+    kleur_s1 = KLEUREN["snelheid"]    # Ijscyaan
+    kleur_s2 = KLEUREN["hardlopen"]   # Roze
+
+    # --- 1. LINKS: Tijd per baan vs. Slagen per baan ---
+    ax_scatter.scatter(df_s1["tijd_s"], df_s1["slagen"], color=kleur_s1, alpha=0.35, s=42, zorder=2)
+    ax_scatter.scatter(df_s2["tijd_s"], df_s2["slagen"], color=kleur_s2, alpha=0.35, s=42, zorder=3)
+
+    # Gemiddelden groot en duidelijk uitlichten
+    t1, s1 = df_s1["tijd_s"].mean(), df_s1["slagen"].mean()
+    t2, s2 = df_s2["tijd_s"].mean(), df_s2["slagen"].mean()
+
+    ax_scatter.scatter([t1], [s1], color=kleur_s1, edgecolor="white", linewidth=1.8, s=180, marker="o", label=label_s1, zorder=5)
+    ax_scatter.scatter([t2], [s2], color=kleur_s2, edgecolor="white", linewidth=1.8, s=180, marker="o", label=label_s2, zorder=6)
+
+    # Diagonale referentielijn voor constante SWOLF = 45
+    t_min = min(df_s1["tijd_s"].min(), df_s2["tijd_s"].min()) - 1
+    t_max = max(df_s1["tijd_s"].max(), df_s2["tijd_s"].max()) + 1
+    x_ref = np.linspace(t_min, t_max, 50)
+    ax_scatter.plot(x_ref, 45.0 - x_ref, color=KLEUREN["tekst"], linestyle="--", linewidth=1.1, alpha=0.35, zorder=1)
+    ax_scatter.text(
+        t_max - 0.5, 45.0 - (t_max - 0.5) + 0.35,
+        "SWOLF = 45", color=KLEUREN["tekst"], alpha=0.55, fontsize=8.5, ha="right",
+    )
+
+    ax_scatter.set_title("TIJD PER BAAN VS. SLAGEN PER BAAN (25M BORSTCRAWL)", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
+    ax_scatter.set_xlabel("Tijd per baan (seconden)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10, labelpad=8)
+    ax_scatter.set_ylabel("Slagen per baan", color=KLEUREN["tekst"], fontweight="bold", fontsize=10, labelpad=8)
+    ax_scatter.set_xlim(t_min, t_max)
+    s_min = min(df_s1["slagen"].min(), df_s2["slagen"].min()) - 1.5
+    s_max = max(df_s1["slagen"].max(), df_s2["slagen"].max()) + 1.5
+
+    t_min = min(df_s1["tijd_s"].min(), df_s2["tijd_s"].min()) - 1
+    t_max = max(df_s1["tijd_s"].max(), df_s2["tijd_s"].max()) + 1
+
+    x_ref_start = max(t_min, 45.0 - s_max)
+    x_ref_end = min(t_max, 45.0 - s_min)
+    x_ref = np.linspace(x_ref_start, x_ref_end, 100)
+
+    ax_scatter.plot(
+        x_ref, 45.0 - x_ref,
+        color=KLEUREN["tekst"], linestyle="--", linewidth=1.1, alpha=0.40, zorder=1
+    )
+
+    # Plaats het label langs de lijn op een rustig stuk (bijv. rond 18 slagen -> tijd = 45 - 18 = 27s)
+    label_t = 27.0
+    label_s = 45.0 - label_t
+    if t_min <= label_t <= t_max and s_min <= label_s <= s_max:
+        ax_scatter.text(
+            label_t + 0.4, label_s + 0.3,
+            "SWOLF = 45", color=KLEUREN["tekst"], alpha=0.65, fontsize=8.5, ha="left", va="bottom"
+        )
+
+    ax_scatter.set_title("TIJD PER BAAN VS. SLAGEN PER BAAN (25M BORSTCRAWL)", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
+    ax_scatter.set_xlabel("Tijd per baan (seconden)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10, labelpad=8)
+    ax_scatter.set_ylabel("Slagen per baan", color=KLEUREN["tekst"], fontweight="bold", fontsize=10, labelpad=8)
+    ax_scatter.set_xlim(t_min, t_max)
+    ax_scatter.set_ylim(s_min, s_max)
+    ax_scatter.grid(True, linestyle=":", alpha=0.15)
+
+    # Statistiekenblok rechtsboven met het exacte verschil
+    d_tijd = t2 - t1
+    d_slag = s2 - s1
+    stats_tekst = (
+        f"Verschil {label_s2.split(' ')[0]} 2 t.o.v. 1:\n"
+        f"Tijd/baan:   {d_tijd:+.2f} s ({d_tijd * 4:+.1f} s/100m)\n"
+        f"Slagen/baan: {d_slag:+.2f} slagen"
+    )
+    ax_scatter.text(
+        0.98, 0.96, stats_tekst,
+        transform=ax_scatter.transAxes,
+        ha="right", va="top",
+        fontsize=9, color=KLEUREN["tekst"], family="monospace",
+        bbox=dict(boxstyle="round,pad=0.5", facecolor=KLEUREN["blok"], edgecolor=KLEUREN["blokrand"], alpha=0.92),
+        zorder=10,
+    )
+
+    # --- 2. RECHTS: Gemiddelde Slaglengte (m per slag) ---
+    lengtes = [stats_s1["gem_slaglengte_m"], stats_s2["gem_slaglengte_m"]]
+    delta_cm = (lengtes[1] - lengtes[0]) * 100.0
+    staven = ax_lengte.bar(
+        [label_s1.replace(" (", "\n("), label_s2.replace(" (", "\n(")],
+        lengtes,
+        color=[kleur_s1, kleur_s2],
+        width=0.52,
+        alpha=0.92,
+    )
+
+    for staaf, waarde in zip(staven, lengtes):
+        ax_lengte.text(
+            staaf.get_x() + staaf.get_width() / 2,
+            waarde + 0.025,
+            f"{waarde:.2f} m",
+            ha="center", va="bottom",
+            color="white", fontsize=11, fontweight="bold",
+        )
+
+    ax_lengte.set_title(f"GEMIDDELDE SLAGLENGTE\n({delta_cm:+.0f} cm per slag)", color=KLEUREN["tekst"], fontweight="bold", fontsize=11, pad=12)
+    ax_lengte.set_ylabel("Afstand per slag (meter)", color=KLEUREN["tekst"], fontweight="bold", fontsize=10)
+    ax_lengte.set_ylim(0, max(lengtes) * 1.15)
+    ax_lengte.grid(True, axis="y", linestyle=":", alpha=0.15)
+
+    # Centrale legenda strak tussen hoofdtitel en subtitels
+    handles, labels = ax_scatter.get_legend_handles_labels()
+    fig.legend(
+        handles, labels,
+        loc="upper center",
+        bbox_to_anchor=(0.5, 0.92),
+        ncol=2, frameon=False, fontsize=10, labelcolor="white",
+    )
+
+    fig.suptitle(titel, fontsize=13, fontweight="bold", y=0.97, color=KLEUREN["tekst"])
+    fig.subplots_adjust(left=0.07, right=0.97, bottom=0.11, top=0.81, wspace=0.25)
     return fig

@@ -12,9 +12,10 @@ PROJECTMAP = Path(__file__).resolve().parents[1]
 class AtleetConfig:  
     gewicht_kg: float = 53.0       
     leeftijd: int = 31             
-    ftp: int = 178                 
+    ftp: int = 178   
+    rust_hartslag: int = 50              
     max_hartslag: int = 189     
-    LTHR_HARDLOPEN = 165           
+    LTHR_HARDLOPEN = 170           
     LTHR_FIETSEN = 165            
     CSS_ZWEMMEN = 0.77             
 
