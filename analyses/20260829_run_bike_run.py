@@ -14,7 +14,7 @@
 # MAGIC
 # MAGIC **Methode:**
 # MAGIC 1. De fases worden afgeleid uit de snelheid: fietsen is sneller dan 20 km/u, een wissel is stilstand (< 3 km/u) rond de fiets.
-# MAGIC 2. Per run worden alleen metingen in een vergelijkbaar tempo- en hartslagbereik gebruikt (zie `ANALYSE.run_*` in `utils/config.py`).
+# MAGIC 2. Per run worden alleen metingen in een vergelijkbaar tempo- en hartslagbereik gebruikt
 # MAGIC 3. Door de punten van beide runs loopt een trendlijn van hartslag tegen snelheid. Ligt de lijn van run 2 hoger, dan kostte hetzelfde tempo meer hartslag.
 # MAGIC
 # MAGIC **Resultaat:** twee afbeeldingen in de map `output/`.
@@ -38,7 +38,6 @@
 # COMMAND ----------
 
 from utils.berekeningen import detecteer_triatlonfasen, selecteer_runs_voor_vergelijking
-from utils.config import PADEN
 from utils.grafieken import teken_race_opbouw, teken_run_vergelijking
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
@@ -50,7 +49,7 @@ from utils.visualisatie import exporteer_afbeelding
 
 # COMMAND ----------
 
-FIT_BESTAND = PADEN.fit_map / "20260829_run-bike-run.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-08-29_10-00-11.fit"
 
 # COMMAND ----------
 

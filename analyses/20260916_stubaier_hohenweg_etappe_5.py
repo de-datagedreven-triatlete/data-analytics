@@ -40,10 +40,10 @@
 # COMMAND ----------
 
 from utils.berekeningen import bereken_cardiac_drift
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_cardiac_drift
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, maak_tijdraster, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -53,7 +53,7 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 5
-FIT_BESTAND = PADEN.fit_map / "20260916_stubaier_hohenweg_etappe_5.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-16_07-25-05.fit"
 FILTER_VENSTER = 601   # Savitzky-Golay-venster in seconden (10 minuten)
 FILTER_POLYORDE = 1    # Graad van het filter
 

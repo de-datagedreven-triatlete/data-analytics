@@ -1,10 +1,45 @@
+from datetime import date, datetime
 import os
-import streamlit as st
+from pathlib import Path
+import sys
+
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
-from config import AtleetConfig, KLEUREN
-from workouts import genereer_workout
+import streamlit as st
+
+_APP_DIR = Path(__file__).resolve().parent
+_ROOT_DIR = _APP_DIR.parent
+for _pad in (str(_ROOT_DIR), str(_APP_DIR)):
+    if _pad not in sys.path:
+        sys.path.insert(0, _pad)
+
+try:
+    from triathlon_app.coach_manager import (
+        DAGEN_NL,
+        DOEL_OPTIES,
+        SPORT_VOORKEUR_OPTIES,
+        bepaal_macrocyclus,
+        genereer_weekschema,
+        get_beschikbaarheid_vandaag,
+        laad_coach_instellingen,
+        sla_coach_instellingen_op,
+    )
+    from triathlon_app.config import KLEUREN, AtleetConfig
+    from triathlon_app.workouts import genereer_workout
+except ModuleNotFoundError:
+    from coach_manager import (
+        DAGEN_NL,
+        DOEL_OPTIES,
+        SPORT_VOORKEUR_OPTIES,
+        bepaal_macrocyclus,
+        genereer_weekschema,
+        get_beschikbaarheid_vandaag,
+        laad_coach_instellingen,
+        sla_coach_instellingen_op,
+    )
+    from config import KLEUREN, AtleetConfig
+    from workouts import genereer_workout
 
 atleet = AtleetConfig()
 
@@ -27,6 +62,7 @@ KLEUREN_SPORT = {
     'Fietsen': KLEUREN["fietsen"]
 }
 
+
 def apply_chart_layout(fig):
     fig.update_layout(
         font_family="Inter",
@@ -37,6 +73,7 @@ def apply_chart_layout(fig):
         yaxis=dict(gridcolor=KLEUREN["blokrand"])
     )
     return fig
+
 
 def format_uren_naar_hhmmss(uren_decimaal):
     if pd.isna(uren_decimaal) or uren_decimaal == 0:
@@ -52,16 +89,19 @@ def format_uren_naar_hhmmss(uren_decimaal):
         minuten = 0
     return f"{teken}{uren}:{minuten:02d}:{seconden:02d}"
 
+
 def format_delta_uren(uren_decimaal):
     if pd.isna(uren_decimaal) or round(uren_decimaal * 3600) == 0:
         return "0:00:00"
     prefix = "+" if uren_decimaal > 0 else ""
     return f"{prefix}{format_uren_naar_hhmmss(uren_decimaal)}"
 
+
 def sec_naar_minsec(seconden):
     m = int(seconden // 60)
     s = int(seconden % 60)
     return f"{m}:{s:02d}"
+
 
 def parse_tempo(tempo_str):
     if not isinstance(tempo_str, str):
@@ -69,15 +109,18 @@ def parse_tempo(tempo_str):
     m, s = map(int, tempo_str.split(':'))
     return m * 60 + s
 
+
 def formateer_slider_tijd(minuten):
     h = int(minuten // 60)
     m = int(minuten % 60)
     return f"{h:02d}:{m:02d}"
 
+
 def format_komma_decimaal(getal, decimalen=2):
     if pd.isna(getal):
         return "0,00"
     return f"{getal:.{decimalen}f}".replace('.', ',')
+
 
 def format_duizendtallen(val):
     try:
@@ -86,6 +129,7 @@ def format_duizendtallen(val):
         return f"{float(val):,.0f}".replace(',', '.')
     except Exception:
         return str(val)
+
 
 def calculate_pmc(data):
     tss_col = 'tss_pmc' if 'tss_pmc' in data.columns else 'tss'
@@ -108,18 +152,26 @@ def calculate_pmc(data):
     pmc_df['tss_str'] = pmc_df['tss'].round(0).astype(int).astype(str)
     return pmc_df
 
+
 def bepaal_coach_advies(
-    df_all, actueel_tsb, actueel_acwr, herstelniveau, spierpijn,
-    gewenste_sport, beschikbare_tijd, hrv_ratio=None, rust_hr_delta=None, slaap_score=None
+    df_all,
+    actueel_tsb,
+    actueel_acwr,
+    herstelniveau,
+    spierpijn,
+    gewenste_sport,
+    beschikbare_tijd,
+    macrocyclus=None,
+    hrv_ratio=None,
+    rust_hr_delta=None,
+    slaap_score=None,
 ):
-    """
-    Berekent de weekfase (3:1 cyclus), het TSS-weekbudget, realistische triathlon-streak,
+    """Berekent de weekfase (3:1 cyclus), het TSS-weekbudget, realistische triathlon-streak,
     biometrische Garmin-signalen (HRV, Rust-HR, Slaap) en het uiteindelijke coach-besluit.
     """
     vandaag = pd.Timestamp.now().normalize()
     tss_col = 'tss_pmc' if 'tss_pmc' in df_all.columns else 'tss'
     df_tri = df_all[df_all['is_triathlon']].copy() if not df_all.empty else pd.DataFrame()
-
     streak_dagen = 0
     streak_tss = 0.0
     if not df_tri.empty:
@@ -129,31 +181,28 @@ def bepaal_coach_advies(
             streak_dagen += 1
             streak_tss += float(dag_tss[check_dag])
             check_dag -= pd.Timedelta(days=1)
-
     gem_streak_tss = (streak_tss / streak_dagen) if streak_dagen > 0 else 0
     is_herstelweek = False
     tss_deze_week = 0.0
     week_budget = 300.0
-
     if not df_tri.empty:
         huidige_week_start = vandaag - pd.Timedelta(days=vandaag.dayofweek)
         week_totalen = df_tri.groupby('week_start')[tss_col].sum().sort_index()
         tss_deze_week = float(week_totalen.get(huidige_week_start, 0.0))
-
         vorige_weken = [
             float(week_totalen.get(huidige_week_start - pd.Timedelta(weeks=i), 0.0))
             for i in [1, 2, 3]
         ]
         actieve_weken = [w for w in vorige_weken if w > 0]
         basis_tss = max(150.0, sum(actieve_weken) / len(actieve_weken)) if actieve_weken else 250.0
-
         if len(actieve_weken) == 3 and all(w >= basis_tss * 0.80 for w in vorige_weken):
             is_herstelweek = True
             week_budget = round(basis_tss * 0.65)
         else:
             vorige_week_tss = vorige_weken[0] if vorige_weken[0] > 0 else basis_tss
             week_budget = round(min(vorige_week_tss * 1.10, basis_tss * 1.15))
-
+    if macrocyclus:
+        week_budget = round(week_budget * macrocyclus.get("budget_factor", 1.0))
     resterend_budget = max(0.0, week_budget - tss_deze_week)
 
     rustdag_reden = None
@@ -196,16 +245,16 @@ def bepaal_coach_advies(
     if slaap_score is not None and slaap_score < 55 and categorie == "VO2max":
         categorie = "Uithoudingsvermogen"
         waarschuwingen.append(f"Lage Garmin slaapscore ({int(slaap_score)}/100): hoge VO2max-intensiteit is teruggeschroefd naar Uithoudingsvermogen.")
-
     if streak_dagen >= 4 and gewenste_sport == "Zwemmen" and categorie != "Uithoudingsvermogen":
         categorie = "Uithoudingsvermogen"
         waarschuwingen.append(f"Je hebt al {streak_dagen} dagen op rij getraind. Rustig zwemmen (bijv. met pullbuoy) is prima, maar intensiteit is teruggeschroefd naar Uithoudingsvermogen.")
-
     if is_herstelweek and categorie != "Uithoudingsvermogen":
         categorie = "Uithoudingsvermogen"
         waarschuwingen.append("Herstelweek (3:1 cyclus): zware intensiteit is uitgeschakeld zodat je lichaam kan supercompenseren.")
 
-    # Cross-discipline 48-uursregel (Fietsen + Hardlopen delen onderlichaam-vermoeidheid)
+    if macrocyclus and macrocyclus.get("fase") == "Taperfase":
+        waarschuwingen.append("Taperfase actief: houd de belasting gecontroleerd zodat je fris (TSB +5 tot +25) aan de start staat.")
+
     if not df_tri.empty and categorie != "Uithoudingsvermogen":
         grens_48u = pd.Timestamp.now() - pd.Timedelta(days=2)
         check_sporten = ["Fietsen", "Hardlopen"] if gewenste_sport in ["Fietsen", "Hardlopen"] else ["Zwemmen"]
@@ -237,6 +286,7 @@ def bepaal_coach_advies(
         "gem_streak_tss": round(gem_streak_tss)
     }
 
+
 def maak_workout_grafiek(workout: dict):
     """Tekent een JOIN-stijl blokkengrafiek, inclusief losse pieken voor 30/30s en 40/20s."""
     x_posities, breedtes, hoogtes, kleuren, hover_teksten = [], [], [], [], []
@@ -257,7 +307,6 @@ def maak_workout_grafiek(workout: dict):
                 kleuren.append(workout["kleur"])
                 hover_teksten.append(f"<b>{b['fase']}</b><br>Werk: {sub_int[0]}s<br>Doel: {b['doel']}")
                 huidige_minuut += w_min
-
                 x_posities.append(huidige_minuut + r_min / 2)
                 breedtes.append(max(0.15, r_min * 0.85))
                 hoogtes.append(35)
@@ -303,12 +352,14 @@ def maak_workout_grafiek(workout: dict):
     )
     return apply_chart_layout(fig)
 
+
 # --- DATA INLADEN (met robuuste pad-check voor Databricks App & Notebook) ---
 def _zoek_bestand(naam: str):
     for p in [naam, os.path.join("triathlon_app", naam)]:
         if os.path.exists(p):
             return p
     return None
+
 
 @st.cache_data
 def load_data():
@@ -336,6 +387,7 @@ def load_data():
     df['is_triathlon'] = df['sport'].isin(['running', 'cycling', 'swimming']) & (~is_ebike)
     return df
 
+
 @st.cache_data
 def load_health():
     pad = _zoek_bestand("garmin_health.parquet")
@@ -344,6 +396,7 @@ def load_health():
         hdf['datum'] = pd.to_datetime(hdf['datum'])
         return hdf.sort_values('datum')
     return pd.DataFrame()
+
 
 df_all = load_data()
 df_health = load_health()
@@ -359,7 +412,6 @@ if not pmc_data_volledig.empty:
 else:
     actueel_ctl, actueel_atl, actueel_tsb, actueel_acwr = 0, 0, 0, 0
 
-# Biometrische trends uit garmin_health.parquet
 hrv_ratio, rust_hr_delta, laatste_slaap = None, None, None
 if not df_health.empty:
     if 'hrv_laatste_nacht' in df_health.columns and df_health['hrv_laatste_nacht'].notna().sum() >= 7:
@@ -384,33 +436,27 @@ with tab1:
     if not df_all.empty:
         huidige_week_start = df_all['week_start'].max()
         vorige_week_start = huidige_week_start - pd.Timedelta(days=7)
-
         df_huidig = df[df['week_start'] == huidige_week_start]
         if not df_huidig.empty:
             huidige_dag_van_week = df_huidig['datum'].dt.dayofweek.max()
         else:
             huidige_dag_van_week = df_all[df_all['week_start'] == huidige_week_start]['datum'].dt.dayofweek.max()
-
         df_vorig = df[
             (df['week_start'] == vorige_week_start) &
             (df['datum'].dt.dayofweek <= huidige_dag_van_week)
         ]
-
         tijd_huidig = df_huidig['tijd_uren'].sum()
         tijd_vorig = df_vorig['tijd_uren'].sum()
         delta_tijd = tijd_huidig - tijd_vorig
-
         tss_huidig = df_huidig['tss'].sum()
         tss_vorig = df_vorig['tss'].sum()
         delta_tss = tss_huidig - tss_vorig
-
         sessies_huidig = len(df_huidig)
         sessies_vorig = len(df_vorig)
         delta_sessies = sessies_huidig - sessies_vorig
-
         kw_nummer = huidige_week_start.isocalendar().week
-        st.subheader(f"Status KW{kw_nummer} (week-to-date t.o.v. vorige week)")
 
+        st.subheader(f"Status KW{kw_nummer} (week-to-date t.o.v. vorige week)")
         kpi1, kpi2, kpi3, kpi4 = st.columns(4)
         with kpi1:
             st.metric(
@@ -446,7 +492,6 @@ with tab1:
                 advies_label, advies_kleur = "Productieve trainingsfase", KLEUREN["fietsen"]
             else:
                 advies_label, advies_kleur = "Zware opbouw / hoog risico", KLEUREN["blokrand"]
-
             help_tekst_TSB = """TSB (Training Stress Balance) is je Conditie (CTL) minus je Vermoeidheid (ATL):
 - Boven +25: Je bent uitgerust, maar bij een langdurig hoge waarde loop je het risico dat je conditie weer afneemt door te weinig trainingsprikkels.
 - +5 tot +25: Vermoeidheid zakt sneller weg dan je conditie (bijvoorbeeld tijdens een taper). Dit is de zone waarin je fris aan een belangrijke wedstrijd wilt starten.
@@ -473,7 +518,6 @@ with tab1:
                 acwr_kleur, acwr_status = "#f59e0b", "Zware trainingsfase"
             else:
                 acwr_kleur, acwr_status = "#ef4444", "Gevarenzone"
-
             pct_breedte = min(100, max(0, (actueel_acwr / 2.0) * 100)) if not pd.isna(actueel_acwr) else 0
             weergave_waarde = format_komma_decimaal(actueel_acwr) if not pd.isna(actueel_acwr) else "-"
             st.markdown(f"""
@@ -487,7 +531,6 @@ with tab1:
                 </div>
             </div>
             """, unsafe_allow_html=True)
-
             with st.expander(f"ℹ️ Wat betekent mijn score van {weergave_waarde}?"):
                 st.write("De ACWR (Acute:Chronic Workload Ratio) vergelijkt je vermoeidheid van de **afgelopen 7 dagen** met je opgebouwde conditie van de **afgelopen 28 dagen**.")
                 st.write("""
@@ -496,7 +539,6 @@ with tab1:
                 - **1,3 - 1,5:** Snelle piek in belasting, wat de kans op overbelasting of blessures kan vergroten.
                 - **Boven 1,5:** Gevarenzone! De belasting stijgt te snel. Het risico op blessures is nu statistisch erg hoog.
                 """)
-
             st.write("")
             col_titel, col_filter = st.columns([1, 1])
             with col_titel:
@@ -504,29 +546,24 @@ with tab1:
             with col_filter:
                 unieke_weken_lijst = df[['week_start', 'week_label']].drop_duplicates().sort_values('week_start', ascending=False)['week_label'].tolist()
                 kalender_keuze = st.selectbox("Periode:", ["Laatste 4 weken"] + unieke_weken_lijst, label_visibility="collapsed")
-
             if kalender_keuze == "Laatste 4 weken":
                 start_4w = huidige_week_start - pd.Timedelta(weeks=3)
                 df_kalender = df[df['week_start'] >= start_4w].copy()
             else:
                 df_kalender = df[df['week_label'] == kalender_keuze].copy()
-
             if not df_kalender.empty:
                 dagen_map = {0: 'Ma', 1: 'Di', 2: 'Wo', 3: 'Do', 4: 'Vr', 5: 'Za', 6: 'Zo'}
                 df_kalender['Dag_Nummer'] = df_kalender['datum'].dt.dayofweek
                 df_kalender['Dag'] = df_kalender['Dag_Nummer'].map(dagen_map)
                 df_kalender['Week_Kort'] = "KW " + df_kalender['week_start'].dt.isocalendar().week.astype(str)
-
                 dag_totaal = df_kalender.groupby(['Week_Kort', 'week_start', 'Dag', 'Dag_Nummer'])['tijd_uren'].sum().reset_index()
                 sport_tekst = df_kalender.groupby(['Week_Kort', 'week_start', 'Dag'])['sport_nl'].apply(lambda x: ', '.join(x.unique())).reset_index()
                 sport_tekst.rename(columns={'sport_nl': 'alle_sporten'}, inplace=True)
                 langste_sport = df_kalender.sort_values('tijd_uren', ascending=False).drop_duplicates(subset=['Week_Kort', 'week_start', 'Dag'])
                 langste_sport = langste_sport[['Week_Kort', 'week_start', 'Dag', 'sport_nl']].rename(columns={'sport_nl': 'Primaire_Sport'})
-
                 kalender_data = dag_totaal.merge(sport_tekst, on=['Week_Kort', 'week_start', 'Dag']).merge(langste_sport, on=['Week_Kort', 'week_start', 'Dag'])
                 kalender_data = kalender_data.sort_values('week_start')
                 kalender_data['tijd_weergave'] = kalender_data['tijd_uren'].apply(format_uren_naar_hhmmss)
-
                 fig_kalender = px.scatter(
                     kalender_data,
                     x='Dag',
@@ -576,7 +613,6 @@ with tab1:
 | **300 – 450** | Hoge belasting | Je spieren zijn merkbaar vermoeid en hebben twee tot drie dagen herstel nodig. |
 | **> 450** | Zeer hoge belasting | Dit komt voor bij zware wedstrijden of marathons en vraagt meerdere dagen rust. |
             """)
-
             alle_activiteiten = df.sort_values(by='datum', ascending=False)
             if not alle_activiteiten.empty:
                 with st.container(height=500, border=False):
@@ -612,7 +648,6 @@ with tab1:
                             else:
                                 snelheid = row['afstand_km'] / row['tijd_uren'] if row['tijd_uren'] > 0 else 0
                                 r1_c3.metric("Gem. Snelheid", f"{format_komma_decimaal(snelheid, 1)} km/u")
-
                             st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
                             r2_c1, r2_c2, r2_c3 = st.columns(3)
                             hr_val = f"{row['hartslag_gem']:.0f} bpm" if pd.notnull(row.get('hartslag_gem')) else "-"
@@ -633,12 +668,10 @@ with tab1:
         default=standaard_10_weken
     )
     metric_keuze = st.radio("Toon activiteiten op basis van:", ["Tijd (uren)", "Afstand (km)"], horizontal=True)
-
     if geselecteerde_weken:
         gefilterde_weken_df = unieke_weken_df[unieke_weken_df['week_label'].isin(geselecteerde_weken)].sort_values('week_start', ascending=True)
         chronologische_labels = gefilterde_weken_df['week_label'].tolist()
         df_analyse = df[df['week_label'].isin(chronologische_labels)].copy()
-
         col_bar, col_pie = st.columns([2.2, 1])
         with col_bar:
             alle_sporten = ['Fietsen', 'Hardlopen', 'Zwemmen']
@@ -646,16 +679,13 @@ with tab1:
                 [gefilterde_weken_df['week_start'], alle_sporten],
                 names=['week_start', 'sport_nl']
             ).to_frame(index=False).merge(gefilterde_weken_df, on='week_start')
-
             wekelijkse_som = df_analyse.groupby(['week_start', 'week_label', 'sport_nl'])[['afstand_km', 'tijd_uren']].sum().reset_index()
             wekelijkse_totalen = grid.merge(wekelijkse_som, on=['week_start', 'week_label', 'sport_nl'], how='left').fillna({'afstand_km': 0, 'tijd_uren': 0})
             wekelijkse_totalen = wekelijkse_totalen.sort_values('week_start')
             wekelijkse_totalen['tijd_weergave'] = wekelijkse_totalen['tijd_uren'].apply(format_uren_naar_hhmmss)
             wekelijkse_totalen['afstand_weergave'] = wekelijkse_totalen['afstand_km'].apply(format_komma_decimaal)
-
             y_col = 'tijd_uren' if metric_keuze == "Tijd (uren)" else 'afstand_km'
             y_label = 'Tijd (Uren)' if metric_keuze == "Tijd (uren)" else 'Afstand (km)'
-
             fig_bars = px.bar(
                 wekelijkse_totalen,
                 x='week_label',
@@ -669,7 +699,6 @@ with tab1:
                 fig_bars.update_traces(hovertemplate='<b>%{x}</b><br>Sport: %{data.name}<br>Tijd: %{customdata[0]}<extra></extra>')
             else:
                 fig_bars.update_traces(hovertemplate='<b>%{x}</b><br>Sport: %{data.name}<br>Afstand: %{customdata[1]} km<extra></extra>')
-
             fig_bars.update_xaxes(
                 type='category',
                 categoryorder='array',
@@ -709,18 +738,15 @@ with tab1:
 | **Grijze zone** | Vermijden | {max_z2 + 1} – {max_z3} bpm | Wel vermoeidheid, maar te weinig prikkel voor topvorm (Zone 3). |
 | **Hoge intensiteit** | ~20% van de tijd | > {max_z3} bpm | Verhogen van VO2-max en omslagpunt (Zone 4 & 5). |
                 """)
-
             kleuren_pol = {
                 'Lage intensiteit': KLEUREN["zwemmen"],
                 'Grijze zone': '#D8B4C8',
                 'Hoge intensiteit': KLEUREN["fietsen"]
             }
-
             heeft_tiz = (
                 all(c in df_analyse.columns for c in ['z1_z2_sec', 'z3_sec', 'z4_z5_sec'])
                 and (df_analyse[['z1_z2_sec', 'z3_sec', 'z4_z5_sec']].sum().sum() > 0)
             )
-
             if heeft_tiz:
                 tijd_per_zone = pd.DataFrame({
                     'Pol_Zone': ['Lage intensiteit', 'Grijze zone', 'Hoge intensiteit'],
@@ -744,14 +770,12 @@ with tab1:
                             return 'Hoge intensiteit'
                     hr_df['Pol_Zone'] = hr_df['hartslag_gem'].apply(bepaal_pol_zone)
                     return hr_df
-
                 pol_zone_data = categoriseer_polarized_hr(df_analyse)
                 if not pol_zone_data.empty:
                     tijd_per_zone = pol_zone_data.groupby('Pol_Zone')['tijd_uren'].sum().reset_index()
                     tijd_per_zone['tijd_weergave'] = tijd_per_zone['tijd_uren'].apply(format_uren_naar_hhmmss)
                 else:
                     tijd_per_zone = pd.DataFrame()
-
             if not tijd_per_zone.empty:
                 fig_pol = go.Figure(data=[go.Pie(
                     labels=tijd_per_zone['Pol_Zone'],
@@ -796,7 +820,6 @@ with tab1:
         )
 
     laatste_dag_str = pmc_data_volledig['datum'].max().strftime('%d-%m-%Y') if not pmc_data_volledig.empty else "-"
-
     if actueel_tsb > 25:
         status_titel = "Rust- / detrainingsfase"
         status_uitleg = f"Je bent volledig uitgerust (vorm: {actueel_tsb:+.0f}), omdat je vermoeidheid ({actueel_atl:.0f}) flink lager ligt dan je conditie ({actueel_ctl:.0f}). Bij een langdurig hoge waarde loop je het risico dat je conditie weer afneemt door te weinig trainingsprikkels."
@@ -851,21 +874,16 @@ with tab1:
             pmc_data = pmc_data_volledig[pmc_data_volledig['datum'] >= (max_datum - pd.DateOffset(months=6))].copy()
         else:
             pmc_data = pmc_data_volledig.copy()
-
         df_all_dag = df_all.copy()
         df_all_dag['dag_datum'] = pd.to_datetime(df_all_dag['datum'].dt.date)
         tss_sort_col = 'tss_pmc' if 'tss_pmc' in df_all_dag.columns else 'tss'
-
         primaire_dag_sport = df_all_dag.sort_values(tss_sort_col, ascending=False).drop_duplicates(subset=['dag_datum'])
         primaire_dag_sport = primaire_dag_sport[['dag_datum', 'sport_nl']].rename(columns={'dag_datum': 'datum', 'sport_nl': 'Hoofdsport'})
-
         dag_sporten_tekst = df_all_dag.groupby('dag_datum')['sport_nl'].apply(lambda x: ', '.join(x.unique())).reset_index()
         dag_sporten_tekst.columns = ['datum', 'Alle_Sporten']
-
         dagen_tss = pmc_data[pmc_data['tss'] > 0].merge(primaire_dag_sport, on='datum', how='left').merge(dag_sporten_tekst, on='datum', how='left')
         dagen_tss['Hoofdsport'] = dagen_tss['Hoofdsport'].fillna('Overig')
         dagen_tss['Alle_Sporten'] = dagen_tss['Alle_Sporten'].fillna('Overig')
-
         kleuren_stippen = {
             'Zwemmen': KLEUREN["zwemmen"],
             'Hardlopen': KLEUREN["hardlopen"],
@@ -876,7 +894,6 @@ with tab1:
             'Langlaufen': '#D8B4C8',
             'Overig': '#D8B4C8'
         }
-
         fig_pmc = go.Figure()
         fig_pmc.add_trace(go.Scatter(
             x=pmc_data['datum'], y=pmc_data['Conditie (CTL)'],
@@ -905,7 +922,6 @@ with tab1:
             hovertemplate="Vorm (TSB): %{customdata[0]}<extra></extra>"
         ))
         stip_kleuren = [kleuren_stippen.get(s, '#9CA3AF') for s in dagen_tss['Hoofdsport']]
-
         fig_pmc.add_trace(go.Scatter(
             x=dagen_tss['datum'],
             y=dagen_tss['tss'],
@@ -973,7 +989,92 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
 }
 </style>""", unsafe_allow_html=True)
 
-    # 1. Initiele waarden schatten o.b.v. TSB + HRV + Slaap + Rust-HR
+    instellingen = laad_coach_instellingen()
+    macrocyclus = bepaal_macrocyclus(instellingen["doel"])
+    dag_vandaag, beschikbare_tijd_vandaag = get_beschikbaarheid_vandaag(instellingen)
+
+    doel_info = instellingen["doel"]
+    if doel_info["type"] != "Geen wedstrijd / Algemene conditie" and macrocyclus["dagen_tot_doel"] is not None:
+        doel_samenvatting = f"{doel_info['naam'] or doel_info['type']} • {macrocyclus['fase']} (nog {macrocyclus['dagen_tot_doel']} dagen)"
+    else:
+        doel_samenvatting = "Algemene conditieopbouw"
+
+    with st.expander(f"⚙️ Doelwedstrijd, Weekbeschikbaarheid & Clubdagen  —  {doel_samenvatting}", expanded=False):
+        c_d1, c_d2, c_d3 = st.columns([1.4, 1.4, 1])
+        with c_d1:
+            gekozen_doel_type = st.selectbox(
+                "Doelafstand:",
+                options=DOEL_OPTIES,
+                index=DOEL_OPTIES.index(doel_info["type"]) if doel_info["type"] in DOEL_OPTIES else 0,
+            )
+        with c_d2:
+            gekozen_doel_naam = st.text_input(
+                "Naam wedstrijd (optioneel):",
+                value=doel_info.get("naam", ""),
+                placeholder="Bijv. Ironman 70.3 Westfriesland",
+                disabled=(gekozen_doel_type == "Geen wedstrijd / Algemene conditie"),
+            )
+        with c_d3:
+            huidige_datum = (
+                datetime.strptime(doel_info["datum"], "%Y-%m-%d").date()
+                if doel_info.get("datum")
+                else date.today() + pd.Timedelta(days=90)
+            )
+            gekozen_datum = st.date_input(
+                "Wedstrijddatum:",
+                value=huidige_datum,
+                format="DD-MM-YYYY",
+                disabled=(gekozen_doel_type == "Geen wedstrijd / Algemene conditie"),
+            )
+
+        st.markdown("**Beschikbare tijd (uu:mm) & vaste verenigingsdagen** — **`00:00` = geplande rustdag**")
+        tijd_opties_week = {formateer_slider_tijd(m): m for m in range(0, 375, 15)}
+        tijd_labels = list(tijd_opties_week.keys())
+        dag_cols = st.columns(7)
+        nieuwe_beschikbaarheid = {}
+        nieuwe_vaste_sport = {}
+        for idx, dag in enumerate(DAGEN_NL):
+            huidige_min = int(instellingen["beschikbaarheid"].get(dag, 0))
+            huidige_label = formateer_slider_tijd(huidige_min)
+            if huidige_label not in tijd_labels:
+                huidige_label = "01:00"
+            huidige_sport = instellingen.get("vaste_sport", {}).get(dag, "Vrij (AI Coach)")
+            if huidige_sport not in SPORT_VOORKEUR_OPTIES:
+                huidige_sport = "Vrij (AI Coach)"
+            with dag_cols[idx]:
+                label_dag = f"**{dag}** (vandaag)" if dag == dag_vandaag else dag
+                gekozen_str = st.selectbox(
+                    label_dag,
+                    options=tijd_labels,
+                    index=tijd_labels.index(huidige_label),
+                    key=f"beschikbaarheid_{dag}",
+                )
+                nieuwe_beschikbaarheid[dag] = tijd_opties_week[gekozen_str]
+                gekozen_vast = st.selectbox(
+                    "Sport",
+                    options=SPORT_VOORKEUR_OPTIES,
+                    index=SPORT_VOORKEUR_OPTIES.index(huidige_sport),
+                    key=f"vaste_sport_{dag}",
+                    label_visibility="collapsed",
+                    disabled=(nieuwe_beschikbaarheid[dag] == 0),
+                )
+                nieuwe_vaste_sport[dag] = gekozen_vast if nieuwe_beschikbaarheid[dag] > 0 else "Vrij (AI Coach)"
+
+        if st.button("💾 Instellingen opslaan", use_container_width=False):
+            nieuwe_instellingen = {
+                "doel": {
+                    "type": gekozen_doel_type,
+                    "naam": gekozen_doel_naam.strip() if gekozen_doel_type != "Geen wedstrijd / Algemene conditie" else "",
+                    "datum": gekozen_datum.strftime("%Y-%m-%d") if gekozen_doel_type != "Geen wedstrijd / Algemene conditie" else None,
+                    "parcours": doel_info.get("parcours", {"hoogtemeters": 0, "klimaat": "Gematigd"}),
+                },
+                "beschikbaarheid": nieuwe_beschikbaarheid,
+                "vaste_sport": nieuwe_vaste_sport,
+            }
+            sla_coach_instellingen_op(nieuwe_instellingen)
+            st.success("Instellingen opgeslagen!")
+            st.rerun()
+
     if actueel_tsb > 5:
         init_herstel = 85
     elif actueel_tsb >= -10:
@@ -983,31 +1084,10 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
     else:
         init_herstel = 20
 
-
-    health_badges = []
-    if hrv_ratio is not None:
-        if hrv_ratio < 0.90:
-            init_herstel = min(init_herstel, 35)
-        elif hrv_ratio > 1.05:
-            init_herstel = min(100, init_herstel + 10)
-        health_badges.append(f"HRV: {hrv_ratio * 100:.0f}% van baseline")
-    if rust_hr_delta is not None:
-        if rust_hr_delta >= 4:
-            init_herstel = max(10, init_herstel - 15)
-        health_badges.append(f"Rust-HR: {rust_hr_delta:+.0f} bpm")
-    if laatste_slaap is not None:
-        if laatste_slaap < 60:
-            init_herstel = max(15, init_herstel - 15)
-        health_badges.append(f"Slaap: {int(laatste_slaap)}/100")
-
-
-    health_samenvatting = f" ({' • '.join(health_badges)})" if health_badges else ""
-
-
     init_spierpijn = "Geen"
-    if not df.empty:
+    if not df_all.empty:
         vandaag = pd.Timestamp.now().normalize()
-        laatste_48u = df[df['datum'].dt.normalize() >= (vandaag - pd.Timedelta(days=2))]
+        laatste_48u = df_all[df_all['datum'].dt.normalize() >= (vandaag - pd.Timedelta(days=2))]
         tss_48u = laatste_48u['tss'].sum() if not laatste_48u.empty else 0
         loop_tss_48u = laatste_48u[laatste_48u['sport_nl'] == 'Hardlopen']['tss'].sum() if not laatste_48u.empty else 0
         if tss_48u > 180 or loop_tss_48u > 100:
@@ -1015,14 +1095,13 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
         elif tss_48u > 90 or loop_tss_48u > 50:
             init_spierpijn = "Matig"
 
-
-    # 2. Input van de gebruiker (Gereedheid & Beschikbaarheid)
-    st.subheader("1. Gereedheid & Beschikbaarheid")
+    st.subheader("1. Gereedheid (Vandaag)")
+    tijd_vandaag_str = formateer_slider_tijd(beschikbare_tijd_vandaag) if beschikbare_tijd_vandaag > 0 else "Geplande rustdag (00:00)"
     st.caption(
-        f"🤖 Op basis van je trainingshistorie{health_samenvatting} schat de AI Coach je herstelniveau op **{init_herstel}/100** "
-        f"met **{init_spierpijn.lower()}** spierpijn. Pas dit hieronder gerust aan op basis van je eigen gevoel."
+        f"🤖 Op basis van je trainingshistorie schat de AI Coach je herstelniveau op **{init_herstel}/100** "
+        f"met **{init_spierpijn.lower()}** spierpijn. Beschikbaarheid vandaag ({dag_vandaag}): **{tijd_vandaag_str}**."
     )
-    c_in1, c_in2 = st.columns(2)
+    c_in1, c_in2 = st.columns([1.4, 1])
     with c_in1:
         herstelniveau = st.slider(
             "Herstelniveau (0 = uitgeput, 100 = volledig hersteld):",
@@ -1031,43 +1110,50 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
             value=init_herstel,
             step=1,
         )
+    with c_in2:
         spierpijn = st.radio(
             "Mate van spierpijn:",
             options=["Geen", "Matig", "Veel"],
             index=["Geen", "Matig", "Veel"].index(init_spierpijn),
             horizontal=True,
         )
-    with c_in2:
-        tijd_opties = {formateer_slider_tijd(m): m for m in range(15, 375, 15)}
-        geselecteerde_tijd_str = st.select_slider(
-            "Beschikbare tijd (uu:mm):",
-            options=list(tijd_opties.keys()),
-            value="01:00",
-        )
-        beschikbare_tijd = tijd_opties[geselecteerde_tijd_str]
-        gewenste_sport = st.selectbox("Geplande Sport:", ["Fietsen", "Hardlopen", "Zwemmen"])
 
-
-    # 3. Coach Engine aanroepen
-    advies = bepaal_coach_advies(
-        df_all,
-        actueel_tsb,
-        actueel_acwr,
-        herstelniveau,
-        spierpijn,
-        gewenste_sport,
-        beschikbare_tijd,
-        hrv_ratio=hrv_ratio,
-        rust_hr_delta=rust_hr_delta,
-        slaap_score=laatste_slaap,
+    basis_check = bepaal_coach_advies(
+        df_all, actueel_tsb, actueel_acwr, herstelniveau, spierpijn,
+        "Fietsen", beschikbare_tijd_vandaag, macrocyclus=macrocyclus,
+        hrv_ratio=hrv_ratio, rust_hr_delta=rust_hr_delta, slaap_score=laatste_slaap,
+    )
+    weekschema = genereer_weekschema(
+        instellingen=instellingen,
+        df_all=df_all,
+        macrocyclus=macrocyclus,
+        is_herstelweek=basis_check["is_herstelweek"],
     )
 
-
-    # 4. Aanbevolen Training
     st.markdown("---")
     c_sec_titel, c_focus, c_variant = st.columns([2.4, 1.4, 1])
     with c_sec_titel:
         st.subheader("2. Aanbevolen Training")
+
+    dag_opties = []
+    for d in DAGEN_NL:
+        s_dag = weekschema[d]["sport"]
+        icoon = "🛌" if s_dag == "Rustdag" else "🚴" if s_dag == "Fietsen" else "🏃" if s_dag == "Hardlopen" else "🏊"
+        label = f"{d} (vandaag) {icoon}" if d == dag_vandaag else f"{d} {icoon}"
+        dag_opties.append(label)
+
+    gekozen_dag_label = st.radio(
+        "Kies trainingsdag:",
+        options=dag_opties,
+        index=DAGEN_NL.index(dag_vandaag),
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+    gekozen_dag = DAGEN_NL[dag_opties.index(gekozen_dag_label)]
+    dag_plan = weekschema[gekozen_dag]
+    beschikbare_tijd = dag_plan["minuten"]
+    gewenste_sport = dag_plan["sport"] if dag_plan["sport"] != "Rustdag" else "Fietsen"
+
     with c_focus:
         categorie_opties = (
             ["Automatisch (AI Coach)", "Uithoudingsvermogen", "Kracht", "Omslagpunt", "VO2max", "Conditietest"]
@@ -1076,14 +1162,37 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
         )
         handmatige_categorie = st.selectbox("Trainingsfocus:", categorie_opties, label_visibility="collapsed")
 
-
     if "workout_variant" not in st.session_state:
         st.session_state.workout_variant = 0
 
+    if gekozen_dag == dag_vandaag:
+        advies = bepaal_coach_advies(
+            df_all, actueel_tsb, actueel_acwr, herstelniveau, spierpijn,
+            gewenste_sport, beschikbare_tijd, macrocyclus=macrocyclus,
+            hrv_ratio=hrv_ratio, rust_hr_delta=rust_hr_delta, slaap_score=laatste_slaap,
+        )
+        advies["reden"] = f"{dag_plan['reden']} {advies['reden']}"
+    else:
+        advies = {
+            "is_rustdag": dag_plan["is_rustdag"],
+            "categorie": dag_plan["categorie"],
+            "reden": dag_plan["reden"],
+            "waarschuwingen": [],
+            "is_herstelweek": basis_check["is_herstelweek"],
+            "tss_deze_week": basis_check["tss_deze_week"],
+            "week_budget": basis_check["week_budget"],
+            "resterend_budget": basis_check["resterend_budget"],
+        }
 
     toon_training = True
     gekozen_categorie = advies["categorie"]
-    if advies["is_rustdag"] and handmatige_categorie == "Automatisch (AI Coach)":
+    if beschikbare_tijd == 0:
+        st.markdown(f"""<div style="background-color: rgba(56,189,248,0.08); border-left: 4px solid #38BDF8; padding: 18px; border-radius: 8px; margin-bottom: 12px;">
+<h3 style="margin-top: 0; color: #38BDF8;">🛌 Geplande Rustdag ({gekozen_dag})</h3>
+<p style="color: #d1d5db; margin-bottom: 0; line-height: 1.5;">Je hebt op {gekozen_dag} 00:00 uur beschikbaarheid ingesteld. Geniet van je herstel! Wil je toch trainen? Pas dan je tijd voor {gekozen_dag} aan onder <b>⚙️ Doelwedstrijd, Weekbeschikbaarheid & Clubdagen</b>.</p>
+</div>""", unsafe_allow_html=True)
+        toon_training = False
+    elif advies["is_rustdag"] and handmatige_categorie == "Automatisch (AI Coach)":
         st.markdown(f"""<div style="background-color: rgba(239,68,68,0.08); border-left: 4px solid #ef4444; padding: 18px; border-radius: 8px; margin-bottom: 12px;">
 <h3 style="margin-top: 0; color: #ef4444;">🛌 Advies: Rustdag (Geen training)</h3>
 <p style="color: #d1d5db; margin-bottom: 0; line-height: 1.5;">{advies['reden']}</p>
@@ -1097,10 +1206,9 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
         if handmatige_categorie != "Automatisch (AI Coach)":
             gekozen_categorie = handmatige_categorie
             if advies["is_rustdag"]:
-                st.warning(f"⚠️ De AI Coach adviseert vandaag eigenlijk een **rustdag** ({advies['reden']}). Je hebt handmatig gekozen voor **{gekozen_categorie}**.")
+                st.warning(f"⚠️ De AI Coach adviseert eigenlijk een **rustdag** ({advies['reden']}). Je hebt handmatig gekozen voor **{gekozen_categorie}**.")
         for w in advies["waarschuwingen"]:
             st.warning(f"⚠️ {w}")
-
 
     if toon_training:
         workout = genereer_workout(
@@ -1116,10 +1224,9 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
                     st.session_state.workout_variant += 1
                     st.rerun()
 
-
         dagen_geleden_tekst = "nog niet eerder geregistreerd"
-        if not df.empty:
-            df_sport = df[df["sport_nl"] == gewenste_sport]
+        if not df_all.empty:
+            df_sport = df_all[df_all["sport_nl"] == gewenste_sport]
             if not df_sport.empty:
                 verschil = (pd.Timestamp.now().normalize() - df_sport["datum"].max().normalize()).days
                 if verschil == 0:
@@ -1129,27 +1236,28 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
                 else:
                     dagen_geleden_tekst = f"{verschil} dagen geleden"
 
-
+        dag_tag = "Vandaag" if gekozen_dag == dag_vandaag else f"Gepland voor {gekozen_dag}"
+        club_tag = " • Vaste clubdag" if dag_plan.get("is_vast") else " • Gekozen door AI Coach"
         st.markdown(
+            f"<div style='font-size: 12px; color: #9ca3af; margin-bottom: 2px;'>{dag_tag} • {gewenste_sport}{club_tag}</div>"
             f"<h3 style='margin: 0; color: {workout['kleur']};'>{workout['naam']}</h3>"
             f"<p style='color: #d1d5db; font-style: italic; margin-top: 4px;'>{workout['beschrijving']}</p>",
             unsafe_allow_html=True,
         )
 
-
         fig_workout = maak_workout_grafiek(workout)
         st.plotly_chart(fig_workout, use_container_width=True)
 
-
         fase_tekst = "Herstelweek (Deload)" if advies["is_herstelweek"] else "Opbouwweek"
-        with st.expander("❓ Waarom deze training vandaag?"):
-            st.write(f"**Sport & Timing:** {gewenste_sport} (laatste keer: {dagen_geleden_tekst}) • Beschikbaarheid: **{formateer_slider_tijd(beschikbare_tijd)}**")
-            st.write(f"**Jouw Status:** Herstel **{herstelniveau}/100**, Spierpijn **{spierpijn}**, Vorm (TSB) **{actueel_tsb:+.0f}**, Weekfase: **{fase_tekst}** ({advies['tss_deze_week']}/{advies['week_budget']} TSS)")
+        with st.expander("❓ Waarom deze training?"):
+            st.write(f"**Doel & Macrocyclus:** {doel_samenvatting} — {macrocyclus['beschrijving']}")
+            st.write(f"**Sport & Timing:** {gewenste_sport} (laatste keer: {dagen_geleden_tekst}) • Beschikbaarheid ({gekozen_dag}): **{formateer_slider_tijd(beschikbare_tijd)}**")
+            if gekozen_dag == dag_vandaag:
+                st.write(f"**Jouw Status:** Herstel **{herstelniveau}/100**, Spierpijn **{spierpijn}**, Vorm (TSB) **{actueel_tsb:+.0f}**, Weekfase: **{fase_tekst}** ({advies['tss_deze_week']}/{advies['week_budget']} TSS)")
             st.write(f"**Keuze van de Coach:** {advies['reden']}")
             st.write(f"**Fysiologisch Doel:** {workout['doel_uitleg']}")
-            if workout["geschatte_tss"] > advies["resterend_budget"] and advies["resterend_budget"] > 0:
+            if gekozen_dag == dag_vandaag and workout["geschatte_tss"] > advies["resterend_budget"] and advies["resterend_budget"] > 0:
                 st.caption(f"💡 Let op: deze sessie (~{workout['geschatte_tss']} TSS) overschrijdt je resterende weekbudget van {advies['resterend_budget']} TSS.")
-
 
         rijen_html = ""
         for b in workout["blokken"]:
@@ -1178,7 +1286,6 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
 <td style="padding: 11px 6px;">{b['doel']}</td>
 </tr>"""
 
-
         html_table = f"""<div style="background-color: rgba(255,255,255,0.04); border-left: 4px solid {workout['kleur']}; padding: 15px; border-radius: 8px; margin-top: 8px;">
 <div style="display: flex; justify-content: space-between; margin-bottom: 12px; color: #d1d5db; font-size: 14px;">
 <span>⏱️ <b>Totale Tijd:</b> {formateer_slider_tijd(workout['totale_tijd'])} (uu:mm)</span>
@@ -1196,5 +1303,3 @@ div[data-testid="stSlider"] div[data-baseweb="slider"] > div > div > div {
 </table>
 </div>"""
         st.markdown(html_table, unsafe_allow_html=True)
-
-               

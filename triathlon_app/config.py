@@ -1,5 +1,4 @@
 """Centrale instellingen voor alle analyses.
-
 Alle drempelwaarden, paden en kleuren staan hier, zodat de berekeningen en
 grafieken herbruikbaar blijven en een aanpassing op één plek volstaat.
 """
@@ -8,33 +7,36 @@ from pathlib import Path
 
 PROJECTMAP = Path(__file__).resolve().parents[1]
 
+
 @dataclass(frozen=True)
-class AtleetConfig:  
-    gewicht_kg: float = 53.0       
-    leeftijd: int = 31             
-    ftp: int = 178   
-    rust_hartslag: int = 50              
-    max_hartslag: int = 189     
-    LTHR_HARDLOPEN = 170           
-    LTHR_FIETSEN = 165            
-    CSS_ZWEMMEN = 0.77             
+class AtleetConfig:
+    gewicht_kg: float = 53.0
+    leeftijd: int = 31
+    ftp: int = 178
+    rust_hartslag: int = 50
+    max_hartslag: int = 189
+    LTHR_HARDLOPEN: int = 170
+    LTHR_FIETSEN: int = 165
+    CSS_ZWEMMEN: float = 0.77
+    drempeltempo_ms: float = 2.89
 
     @property
     def hr_zones(self) -> dict[str, tuple[float, float]]:
         m = self.max_hartslag
         return {
-            "Z1 Herstel": (0, 0.60 * m),            
-            "Z2 Duur": (0.60 * m, 0.70 * m),        
-            "Z3 Tempo": (0.70 * m, 0.80 * m),       
-            "Z4 Drempel": (0.80 * m, 0.90 * m),    
-            "Z5 Maximaal": (0.90 * m, 220.0),      
+            "Z1 Herstel": (0.0, 0.60 * m),
+            "Z2 Duur": (0.60 * m, 0.70 * m),
+            "Z3 Tempo": (0.70 * m, 0.80 * m),
+            "Z4 Drempel": (0.80 * m, 0.90 * m),
+            "Z5 Maximaal": (0.90 * m, 220.0),
         }
+
 
 @dataclass(frozen=True)
 class PadConfig:
-    fit_map: Path = PROJECTMAP / "fit_bestanden"   
-    data_map: Path = PROJECTMAP / "data"           
-    uitvoer_map: Path = PROJECTMAP / "output"   
+    fit_map: Path = PROJECTMAP / "fit_bestanden_Garmin"
+    data_map: Path = PROJECTMAP / "data"
+    uitvoer_map: Path = PROJECTMAP / "output"
 
 
 @dataclass(frozen=True)
@@ -45,6 +47,7 @@ class AnalyseConfig:
     helling_min_pct: float = -30.0       # Hellingen daaronder worden als meetruis afgekapt
     helling_max_pct: float = 45.0        # Hellingen daarboven worden als meetruis afgekapt
     actieve_tijd_max_gat_s: int = 5      # Tijdsprongen groter dan dit tellen niet mee als actieve tijd
+    rustpauze_kmh: float = 2.0
 
     # --- Triatlonfasen (run-bike-run) ---
     fiets_snelheid_kmh: float = 20.0     # Boven deze snelheid is het fietsen
@@ -68,7 +71,7 @@ class AnalyseConfig:
 
     # --- Helling versus cadans ---
     klim_min_helling_pct: float = 1.0
-    cadans_min_spm: float = 40.0        
+    cadans_min_spm: float = 40.0
     cadans_max_spm: float = 220.0
 
     # --- Herstelhartslag ---
@@ -82,17 +85,17 @@ class AnalyseConfig:
     # --- Pauzes, beweegratio en cardiac drift ---
     pauze_snelheid_kmh: float = 0.5      # Onder deze snelheid staat de atleet stil
     pauze_min_duur_s: int = 150          # Alleen aaneengesloten stilstand vanaf deze duur is een rustpauze
-    savgol_venster_s: int = 301         
+    savgol_venster_s: int = 301
     savgol_polyorder: int = 2
-    hoogtecorrectie_factor: float = 10.0  
+    hoogtecorrectie_factor: float = 10.0
 
     # --- 2D- versus 3D-afstand ---
     gps_max_stap_m: float = 200.0        # Grotere sprongen tussen twee metingen zijn GPS-storingen
     hoogte_3d_glad_venster: int = 5      # Hoogte gladstrijken voordat de 3D-afstand wordt berekend
 
     # --- Cadanstrend per terreintype ---
-    terrein_grens_pct: float = 5.0       
-    terrein_rooster_m: float = 10.0      
+    terrein_grens_pct: float = 5.0
+    terrein_rooster_m: float = 10.0
     cadanstrend_venster: int = 75
     cadanstrend_polyorder: int = 3
     baseline_klim_helling_pct: float = 5.0
@@ -101,26 +104,28 @@ class AnalyseConfig:
     klasse_min_pct: int = -35
     klasse_max_pct: int = 40
     klasse_breedte_pct: int = 5
-    klasse_min_aantal: int = 10          
+    klasse_min_aantal: int = 10
+
 
 # Standaardinstanties die in de notebooks worden gebruikt
 ATLEET = AtleetConfig()
 PADEN = PadConfig()
 ANALYSE = AnalyseConfig()
 
-# Uniform kleurenpalet voor alle grafieken
+# Uniform kleurenpalet voor alle grafieken en het dashboard
 KLEUREN = {
     "tekst": "#FFE5EE",         # Zeer licht pastelroze
+    "gedempt": "#A09A9D",       # Gedempt grijsroze voor secundaire labels
     "cadans": "#FFB2CB",        # Zacht suikerspinroze
     "zwemmen": "#FF80A8",       # Licht koraalroze
-    "snelheid": "#FF4D85",      # Helder roze
-    "hardlopen": "#FF2A6D",     # Roze
+    "snelheid": "#00F5FF",      # Ijscyaan 
+    "hardlopen": "#FF2A6D",     # Signature roze
     "hartslag": "#F5004E",      # Diep frambozenrood
     "fietsen": "#C2003D",       # Donker karmozijnrood
-    "hoogte": "#8F002D",        # Bordeaurood
+    "hoogte": "#8F002D",        # Bordeauxrood
     "blokrand": "#5C001D",      # Zeer donker wijnrood
     "blok": "#330010",          # Bijna zwart met een rode ondertoon
-    "achtergrond": "#000000",   # Zwart  
+    "achtergrond": "#000000",   # Zwart
 }
 
 # Afmetingen per exportformaat

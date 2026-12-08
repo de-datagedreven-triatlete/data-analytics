@@ -35,10 +35,10 @@
 
 # COMMAND ----------
 
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_hrv_readiness
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, lees_herstelgegevens, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -48,8 +48,8 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 7
-FIT_BESTAND = PADEN.fit_map / "20260918_stubaier_hohenweg_etappe_7.fit"
-HERSTEL_BESTAND = PADEN.data_map / "herstel_hrv.csv"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-18_07-21-35.fit"
+HERSTEL_BESTAND = "../data/herstel_hrv.csv"
 
 # COMMAND ----------
 

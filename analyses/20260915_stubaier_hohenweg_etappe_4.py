@@ -38,10 +38,10 @@
 # COMMAND ----------
 
 from utils.berekeningen import bereken_beweegratio
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_beweegratio
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, maak_tijdraster, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -51,7 +51,7 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 4
-FIT_BESTAND = PADEN.fit_map / "20260915_stubaier_hohenweg_etappe_4.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-15_07-33-40.fit"
 STILSTAND_KMH = 2.0   
 MIN_PAUZE_S = 45      
 

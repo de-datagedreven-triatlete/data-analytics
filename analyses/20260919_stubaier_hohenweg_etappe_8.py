@@ -31,6 +31,10 @@
 
 # COMMAND ----------
 
+# MAGIC %restart_python
+
+# COMMAND ----------
+
 # MAGIC %pip install -q -r ../requirements.txt
 
 # COMMAND ----------
@@ -41,18 +45,22 @@
 # COMMAND ----------
 
 import pandas as pd
+from pathlib import Path
+from datetime import date
+import logging
+logger = logging.getLogger(__name__)
 
 from utils.berekeningen import (
     bereken_baseline,
     bereken_cadanstrend,
-    bereken_klimcadans_per_bestand,
+    bereken_klimcadans,
     filter_terrein,
     maak_terreinprofiel,
 )
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_cadanstrend
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -62,11 +70,11 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 8
-FIT_BESTAND = PADEN.fit_map / "20260919_stubaier_hohenweg_etappe_8.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-19_07-21-33.fit"
 TERREIN = "klim"                          # Kies 'klim', 'afdaling' of 'vlak'
 BASELINE_VAN = "20260912"                 # Eerste dag van de baseline (JJJJMMDD)
 BASELINE_TOT = "20260918"                 # Laatste dag van de baseline (JJJJMMDD)
-SAMENVATTING_BESTAND = PADEN.data_map / "klimcadans_per_etappe.csv"
+SAMENVATTING_BESTAND = "../data/klimcadans_per_etappe.csv"
 
 # COMMAND ----------
 
@@ -77,9 +85,47 @@ SAMENVATTING_BESTAND = PADEN.data_map / "klimcadans_per_etappe.csv"
 
 # COMMAND ----------
 
-if any(PADEN.fit_map.glob("*stubaier_hohenweg*.fit")):
-    samenvatting = bereken_klimcadans_per_bestand(PADEN.fit_map, van_datum=BASELINE_VAN, tot_datum=BASELINE_TOT)
-    PADEN.data_map.mkdir(exist_ok=True)
+FIT_MAP_2026 = Path("../fit_bestanden_Garmin/2026")
+START_DATUM = date(2026, 9, 12)
+EIND_DATUM = date(2026, 9, 22)
+
+van_str = str(BASELINE_VAN).replace("-", "")
+tot_str = str(BASELINE_TOT).replace("-", "")
+
+geselecteerde_fits = sorted(
+    p
+    for p in FIT_MAP_2026.glob("*.fit")
+    if START_DATUM <= date.fromisoformat(p.stem[:10]) <= EIND_DATUM
+)
+
+if geselecteerde_fits:
+    resultaten = []
+    for pad in geselecteerde_fits:
+        datum_yyyymmdd = pad.stem[:10].replace("-", "")
+        try:
+            df_fit = schoon_fit_data(
+                lees_fit_bestand(pad),
+                cadans_factor=ANALYSE.wandel_cadans_factor,
+            )
+            klimcadans = bereken_klimcadans(df_fit, min_helling_pct=ANALYSE.baseline_klim_helling_pct)
+        except Exception as fout:
+            logger.warning("Overgeslagen: %s (%s)", pad.name, fout)
+            continue
+
+        in_baseline = van_str <= datum_yyyymmdd <= tot_str
+        resultaten.append(
+            {
+                "bestand": pad.name,
+                "datum": datum_yyyymmdd,
+                "klimcadans_spm": klimcadans,
+                "in_baseline": in_baseline,
+            }
+        )
+
+    samenvatting = pd.DataFrame(
+        resultaten, columns=["bestand", "datum", "klimcadans_spm", "in_baseline"]
+    )
+    Path(SAMENVATTING_BESTAND).parent.mkdir(parents=True, exist_ok=True)
     samenvatting.to_csv(SAMENVATTING_BESTAND, index=False)
 else:
     samenvatting = pd.read_csv(SAMENVATTING_BESTAND, dtype={"datum": str})

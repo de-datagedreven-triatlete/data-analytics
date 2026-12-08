@@ -37,10 +37,10 @@
 # COMMAND ----------
 
 from utils.berekeningen import bereken_vam
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_vam_dashboard
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -50,8 +50,8 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 1
-FIT_BESTAND = PADEN.fit_map / "20260912_stubaier_hohenweg_etappe_1.fit"
-VAM_VENSTER_S = 300  # Tijdvenster in seconden voor de VAM
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-12_08-37-46.fit"
+VAM_VENSTER_S = 300  
 
 # COMMAND ----------
 

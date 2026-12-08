@@ -38,10 +38,10 @@
 # COMMAND ----------
 
 from utils.berekeningen import bereken_3d_afstand
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_hoogtefactor
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -51,7 +51,7 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 6
-FIT_BESTAND = PADEN.fit_map / "20260917_stubaier_hohenweg_etappe_6.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-17_08-36-04.fit"
 HOOGTE_VENSTER = ANALYSE.hoogte_3d_glad_venster 
 
 # COMMAND ----------

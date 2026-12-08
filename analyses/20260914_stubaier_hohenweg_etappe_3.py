@@ -43,10 +43,10 @@ from utils.berekeningen import (
     maak_hartslagreeks_voor_weergave,
     markeer_pauzes,
 )
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_herstelhartslag
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -56,7 +56,7 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 3
-FIT_BESTAND = PADEN.fit_map / "20260914_stubaier_hohenweg_etappe_3.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-14_07-45-28.fit"
 MIN_PAUZE_S = 30                              
 HERSTEL_VENSTER_S = ANALYSE.hrr_venster_s     
 

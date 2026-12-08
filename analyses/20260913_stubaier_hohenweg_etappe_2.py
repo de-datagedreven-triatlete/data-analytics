@@ -37,10 +37,10 @@
 # COMMAND ----------
 
 from utils.berekeningen import analyseer_helling_cadans
-from utils.config import ANALYSE, PADEN
 from utils.grafieken import teken_helling_cadans
 from utils.inlezen import bereken_verstreken_tijd, lees_fit_bestand, schoon_fit_data
 from utils.visualisatie import exporteer_afbeelding
+from triathlon_app.config import ANALYSE
 
 # COMMAND ----------
 
@@ -50,7 +50,7 @@ from utils.visualisatie import exporteer_afbeelding
 # COMMAND ----------
 
 ETAPPE_NR = 2
-FIT_BESTAND = PADEN.fit_map / "20260913_stubaier_hohenweg_etappe_2.fit"
+FIT_BESTAND = "../fit_bestanden_Garmin/2026/2026-09-13_08-10-47.fit"
 MIN_HELLING_PCT = ANALYSE.klim_min_helling_pct  # Alleen klimmen vanaf deze helling
 
 # COMMAND ----------

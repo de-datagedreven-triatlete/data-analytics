@@ -10,7 +10,7 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 import numpy as np
 
-from utils.config import EXPORTFORMATEN, KLEUREN, PADEN
+from triathlon_app.config import EXPORTFORMATEN, KLEUREN, PADEN
 
 
 def pas_stijl_toe() -> None:
